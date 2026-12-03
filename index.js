@@ -844,6 +844,7 @@ const SHOW_BARS = enabled('bars', 'CC_SL_BARS');
 // Separate from SHOW_FUNNY: this one gates the network call specifically —
 // off means "local jokes only", never touching JokeAPI at all.
 const SHOW_JOKEAPI = enabled('jokeapi', 'CC_SL_JOKEAPI');
+const SHOW_MR = enabled('mr', 'CC_SL_MR');
 
 // ---------- Build lines ----------
 const lines = [];
@@ -1030,6 +1031,30 @@ if (SHOW_RATELIMITS) {
   }
 }
 if (line3) lines.push(line3.trimStart());
+
+// Pending MR links pinned from the cc-rule mr-link.sh state file (TSV: repo, source, target, [text](url));
+// clickable via OSC 8, so the chat never has to resend them. The hook drops merged entries.
+if (SHOW_MR && /^[A-Za-z0-9_-]+$/.test(data.session_id || '')) {
+  let mrRows = [];
+  try {
+    mrRows = fs.readFileSync(path.join(os.homedir(), '.claude', 'hooks', 'state', 'mr-link', data.session_id), 'utf8')
+      .split('\n').filter(Boolean).map((row) => row.split('\t'));
+  } catch (_) {}
+  // Label = "<target> (BE|FE)" from the repo name; same target + side twice → repo name tells them apart.
+  // ponytail: name heuristic; repos named neither way fall back to FE.
+  const mrSide = (repo) => (/(^|[-_])(api|server|backend|be|service)([-_]|$)/i.test(repo) ? 'BE' : 'FE');
+  const mrItems = mrRows.map(([repo = '', , target, md = '']) => ({
+    url: (md.match(/\]\((.+)\)$/) || [])[1],
+    name: path.basename(repo).replace(/-\d+$/, ''),
+    target,
+  })).filter((m) => m.url).map((m) => ({ ...m, key: `${m.target} (${mrSide(m.name)})` }));
+  const mrKeyCount = mrItems.reduce((acc, m) => acc.set(m.key, (acc.get(m.key) || 0) + 1), new Map());
+  const mrLinks = mrItems.map((m) => {
+    const label = mrKeyCount.get(m.key) > 1 ? `${m.target} (${m.name})` : m.key;
+    return `\x1b]8;;${m.url}\x1b\\${C}${label}${N}\x1b]8;;\x1b\\`;
+  });
+  if (mrLinks.length) lines.push(`${D}🔀 MR:${N} ${mrLinks.join(` ${D}|${N} `)}`);
+}
 
 // Last line: the joke — on its own row so long ones wrap freely without
 // pushing the data lines around.
