@@ -1038,7 +1038,9 @@ if (SHOW_MR && /^[A-Za-z0-9_-]+$/.test(data.session_id || '')) {
   let mrRows = [];
   try {
     mrRows = fs.readFileSync(path.join(os.homedir(), '.claude', 'hooks', 'state', 'mr-link', data.session_id), 'utf8')
-      .split('\n').filter(Boolean).map((row) => row.split('\t'));
+      .split('\n').filter(Boolean).map((row) => row.split('\t'))
+      .reverse(); // save appends, so newest MR shows leftmost
+
   } catch (_) {}
   // Label = "<target> (BE|FE)" from the repo name; same target + side twice → repo name tells them apart.
   // ponytail: name heuristic; repos named neither way fall back to FE.
